@@ -1,0 +1,178 @@
+导入数学
+从 typing 列表，Optional
+从 pydantic import BaseModel
+
+
+# =========================================================
+# 1. 数据层（党员基础数据）
+# =========================================================
+成员 = [
+    {"id": 1, "name": "张三", "participation": 20, "score": 85, "rating": 90,
+     “技能”: [“巡逻”, “宣传”], “距离”: 3},
+
+    {"id": 2, "name": "李四", “参与度”: 35, “得分”: 78, “评分”: 88,
+     “技能”: [“维修”, “巡逻”], “距离”: 5},
+
+    {"id": 3, "name": "王五", “参与度”: 15, “得分”: 92, “评分”: 95,
+     “技能”: [“宣传”, “调解”], “距离”: 2},
+
+    {"id": 4, "name": "赵六", “参与度”: 40, “得分”: 70, “评分”: 80,
+     "技能": ["维修"], "距离": 6},
+]
+
+
+# =========================================================
+# 2. 党员画像层（先锋指数 + 归一化）
+# =========================================================
+def 计算先驱原始值(成员):
+    """计算原始先锋指数"""
+    返回 (
+        member["participation"] * 0.4 +
+        member["score"] * 0.3 +
+        成员["评分"] * 0.3
+    )
+
+
+# 计算原始值
+for m in members:
+    m["pioneer_raw"] = calc_pioneer_raw(m)
+
+# 归一化处理（增强可比性）
+max_pi = max(m["pioneer_raw"] for m in members)
+min_pi = min(m["pioneer_raw"] for m in members)
+
+def normalize(x):
+    if max_pi == min_pi:
+        返回 1.0
+    返回 (x - min_pi) / (max_pi - min_pi)
+
+for m in members:
+    m["pioneer_index"] = normalize(m["pioneer_raw"])
+
+
+# =========================================================
+# 3. 请求模型（对齐 OpenAPI）
+# =========================================================
+class TaskRequest(BaseModel):
+    任务类型：str
+    地点：str
+    必需标签：Optional[List[str]] = []
+
+
+
+# =========================================================
+# 4. 子评分模块（多维度模型）
+# =========================================================
+
+def 技能得分(成员, 任务类型, 必需标签):
+    """技能匹配评分"""
+    分数 = 0
+
+    # 主任务匹配
+    如果任务类型在成员["技能"]中：
+        分数 += 0.7
+
+    # 标签匹配增强
+    如果有必填标签：
+        交集 = 必需标签集合 与 成员["技能"]集合 的交集
+        分数 += 0.3 * (交集数量 / 必需标签数量)
+
+    返回 min(分数, 1.0)
+
+
+def distance_score(distance):
+    """距离衰减模型（指数函数）"""
+    return math.exp(-distance / 5)
+
+
+def urgency_score(urgency, member):
+    """紧急任务权重"""
+    base = member["pioneer_index"]
+
+    if urgency == "high":
+        return base * 1.2
+    elif urgency == "low":
+        return base * 0.8
+    return base
+
+
+# =========================================================
+# 5. 综合评分模型（核心算法）
+# =========================================================
+WEIGHTS = {
+    "skill": 0.45,
+    "distance": 0.25,
+    "activity": 0.20,
+    "urgency": 0.10
+}
+
+
+def calc_match(member, req: TaskRequest):
+    技能 = 技能得分(成员, req.任务类型, req.所需标签)
+    距离 = distance_score(成员["distance"])
+    活动度 = 成员["pioneer_index"]
+    紧急程度 = urgency_score(请求.紧急程度, 成员)
+
+    得分 = (
+        技能 * 权重["技能"] +
+        距离 * 权重["distance"] +
+        活动 * 权重["activity"] +
+        紧急程度 * 权重["urgency"]
+    )
+
+    返回四舍五入后的得分，保留四位小数
+
+
+# =========================================================
+# 6. 推荐系统（TopK输出）
+# =========================================================
+def recommend(req: TaskRequest):
+    results = []
+
+    for m in members:
+        score = calc_match(m, req)
+
+        results.append({
+            "memberId": m["id"],
+            "姓名": m["name"],
+            "分数": 分数,
+            "skills": m["skills"],
+            "distance": m["distance"],
+            "pioneerIndex": 四舍五入(m["pioneer_index"], 3)
+        })
+
+    results.sort(key=lambda x: x["score"], reverse=True)
+
+    返回 {
+        "taskType": req.taskType,
+        "location": req.location,
+        "count": len(results),
+        "recommendations": results[:3]
+    }
+
+
+# =========================================================
+# 7. 模拟调用（Notebook测试用）
+# =========================================================
+if __name__ == "__main__":
+
+    req = TaskRequest(
+        taskType="巡逻",
+        location="三元里街道",
+        requiredTags=["巡逻"],
+        urgency="high"
+    )
+
+    result = recommend(req)
+
+    print("\n========= 任务匹配结果 =========\n")
+    print("任务类型:", result["taskType"])
+    print("地点:", result["location"])
+
+    for r in result["recommendations"]:
+        print("\n-------------------")
+        print("党员:", r["name"])
+        print("匹配度:", r["score"])
+        print("技能:", r["skills"])
+        print("距离:", r["distance"])
+        print("先锋指数:", r["pioneerIndex"])
